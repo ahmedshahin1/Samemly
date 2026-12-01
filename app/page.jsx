@@ -1,0 +1,205 @@
+"use client";
+import {useEffect, useState} from "react";
+import {importCatalog, money, offers, parsePrice, recommend, subtotal, template} from "../lib/catalog.js";
+import {storage} from "../lib/storage.js";
+
+const en = {
+  workspace:"Workspace",catalog:"Catalog",projects:"Projects",title:"Room design studio",intro:"Design around the room you have and the pieces you can actually buy.",brief:"Your brief",photo:"Upload room photo",example:"Use example room",request:"What would you change?",room:"Room type",style:"Style",dimensions:"Dimensions (optional)",budget:"Furnishing budget",currency:"Currency",generate:"Generate design",working:"Designing your room…",canvas:"Room canvas",original:"Original",concept:"Concept",plan:"Design plan",history:"Version history",emptyPlan:"Your plan will appear here.",shortlist:"Product shortlist",empty:"No matching catalog products yet.",total:"Furnishing estimate",open:"View product",remove:"Remove",replace:"Replace or change variant",add:"Add product",save:"Save project",name:"Project name",new:"New project",saved:"Project saved",guide:"Guided plan",ai:"Local AI plan",render:"Generated room concept",renderNote:"Concept image. Furniture and room details are approximate.",renderOff:"Local image generation is optional. See the setup instructions to enable it.",renderFailed:"Local rendering failed. Your design plan is still available.",import:"Import authorized catalog",template:"Download CSV template",apply:"Apply import",noCatalog:"Catalog is empty. Import a merchant-authorized CSV to get started.",review:"Products ready to import",rooms:["Living room","Bedroom","Dining room","Office"],styles:["Warm minimal","Modern","Scandinavian"],
+};
+const ar = {
+  workspace:"مساحة العمل",catalog:"الكتالوج",projects:"المشاريع",title:"استوديو تصميم الغرف",intro:"صمّم مساحتك باستخدام قطع يمكنك شراؤها.",brief:"ملخص التصميم",photo:"ارفع صورة الغرفة",example:"استخدم الغرفة النموذجية",request:"ما الذي ترغب في تغييره؟",room:"نوع الغرفة",style:"النمط",dimensions:"الأبعاد (اختياري)",budget:"ميزانية الأثاث",currency:"العملة",generate:"أنشئ التصميم",working:"جارٍ تصميم غرفتك…",canvas:"معاينة الغرفة",original:"الأصلية",concept:"التصور",plan:"خطة التصميم",history:"سجل الإصدارات",emptyPlan:"ستظهر خطة التصميم هنا.",shortlist:"المنتجات المقترحة",empty:"لا توجد منتجات مطابقة الآن.",total:"تكلفة الأثاث المقدرة",open:"عرض المنتج",remove:"إزالة",replace:"استبدال القطعة أو تغيير الخيار",add:"أضف منتجاً",save:"احفظ المشروع",name:"اسم المشروع",new:"مشروع جديد",saved:"تم حفظ المشروع",guide:"خطة إرشادية",ai:"خطة ذكاء اصطناعي محلية",render:"تصور مولد للغرفة",renderNote:"صورة تصورية بتفاصيل تقريبية.",renderOff:"يمكن تفعيل توليد الصور المحلي من إعدادات المشروع.",renderFailed:"تعذّر توليد الصورة. لا تزال الخطة متاحة.",import:"استيراد كتالوج معتمد",template:"تنزيل قالب CSV",apply:"اعتماد الاستيراد",noCatalog:"الكتالوج فارغ. استورد ملفاً معتمداً من التاجر.",review:"منتجات جاهزة للاستيراد",rooms:["غرفة معيشة","غرفة نوم","غرفة طعام","مكتب"],styles:["بسيط ودافئ","حديث","اسكندنافي"],
+};
+const roomTypes = ["living room","bedroom","dining room","office"];
+const styles = ["warm minimal","modern","scandinavian"];
+const blank = () => ({id:null,name:"",photo:null,brief:"",roomType:roomTypes[0],style:styles[0],dimensions:"",budget:"30000",currency:"EGP",versions:[]});
+const example = "/example-room.jpg";
+
+async function roomPhoto(source) {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  if (image.naturalWidth * image.naturalHeight > 24_000_000) throw new Error("Use an image under 24 megapixels.");
+  const canvas = document.createElement("canvas");
+  canvas.width = 384;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  const scale = Math.min(384 / image.naturalWidth, 256 / image.naturalHeight);
+  const width = image.naturalWidth * scale;
+  const height = image.naturalHeight * scale;
+  ctx.fillStyle = "#e9e1d3";
+  ctx.fillRect(0,0,384,256);
+  ctx.drawImage(image,(384 - width)/2,(256 - height)/2,width,height);
+  return canvas.toDataURL("image/png");
+}
+
+export default function Studio() {
+  const [locale,setLocale] = useState("en");
+  const [view,setView] = useState("workspace");
+  const [project,setProject] = useState(blank);
+  const [projects,setProjects] = useState([]);
+  const [catalog,setCatalog] = useState([]);
+  const [pending,setPending] = useState([]);
+  const [index,setIndex] = useState(0);
+  const [concept,setConcept] = useState(false);
+  const [busy,setBusy] = useState(true);
+  const [notice,setNotice] = useState("");
+  const [error,setError] = useState("");
+  const copy = locale === "ar" ? ar : en;
+  const version = project.versions[index];
+  const update = (key,value) => setProject(current => ({...current,[key]:value}));
+  const format = (value,currency = version?.currency ?? project.currency) => money(value,currency,locale);
+  useEffect(() => {
+    Promise.all([storage("projects"),storage("catalog")]).then(([saved,items]) => {
+      setProjects(saved ?? []);
+      setCatalog(items ?? []);
+    }).catch(error => setError(error?.message || "Browser storage is unavailable.")).finally(() => setBusy(false));
+  },[]);
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+  },[locale]);
+
+  async function operation(fn) {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try { await fn(); }
+    catch (error) { setError(error?.message || "Something went wrong."); }
+    finally { setBusy(false); }
+  }
+  async function persist(value) {
+    const saved = {...value,id:value.id ?? crypto.randomUUID(),name:value.name.trim() || (locale === "ar" ? "تصميم جديد" : "Untitled room")};
+    const next = [saved,...projects.filter(item => item.id !== saved.id)];
+    await storage("projects",next);
+    setProjects(next);
+    setProject(saved);
+  }
+  function fresh() {
+    setProject(blank());
+    setIndex(0);
+    setConcept(false);
+    setView("workspace");
+    setNotice("");
+    setError("");
+  }
+  async function generate(event) {
+    event.preventDefault();
+    await operation(async () => {
+      const budget = parsePrice(project.budget.replace(/[٠-٩۰-۹]/g,digit => String(digit.charCodeAt(0)&15)).replace("٫","."));
+      if (budget === null || project.brief.trim().length < 4) throw new Error(locale === "ar" ? "تحقق من وصف التصميم والميزانية." : "Enter a short brief and a valid budget.");
+      const items = recommend(catalog,project.brief,budget,project.currency);
+      const response = await fetch("/api/design",{
+        method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          brief:project.brief,style:project.style,roomType:project.roomType,dimensions:project.dimensions,
+          locale,photo:project.photo ?? await roomPhoto(example),products:items.map(item => [item.name,item.variant].filter(Boolean).join(" · ")),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      await persist({...project, versions:[{...result,items,budget,currency:project.currency,createdAt:new Date().toISOString()},...project.versions]});
+      setIndex(0);
+      setConcept(Boolean(result.image));
+    });
+  }
+  async function edit(slot,value) {
+    await operation(async () => {
+      const items = [...version.items];
+      if (slot === -1 && value) items.push(value);
+      else if (!value) items.splice(slot,1);
+      else items[slot] = value;
+      if (subtotal(items)>version.budget) throw new Error("The selection exceeds the saved budget.");
+      const next = {...version,items,image:null,imageStatus:"off",createdAt:new Date().toISOString()};
+      await persist({...project,versions:[next,...project.versions]});
+      setIndex(0);
+      setConcept(false);
+    });
+  }
+  const optionsFor = slot => {
+    if (!version) return [];
+    const others = version.items.filter((_,i) => i !== slot);
+    return catalog.flatMap(offers).filter(item => item.currency === version.currency && item.price + subtotal(others) <= version.budget &&
+      !others.some(other => other.id === item.id));
+  };
+  const picker = (slot,label) => {
+    const options = optionsFor(slot);
+    return <select aria-label={label} disabled={busy || !options.length} value="" onChange={event => event.target.value && edit(slot,options[Number(event.target.value)])}>
+      <option value="">{label}</option>{options.map((item,i) => <option key={JSON.stringify([item.id,item.variantId])} value={i}>{item.name} {item.variant ?? ""} · {format(item.price)}</option>)}
+    </select>;
+  };
+
+  return <>
+    <header><div className="bar"><button className="brand" onClick={()=>setView("workspace")}><span aria-hidden="true">◇</span> Samemly</button>
+      <nav aria-label="Main navigation">{["workspace","catalog","projects"].map(name=><button aria-current={view===name ? "page":undefined} key={name} onClick={()=>setView(name)}>{copy[name]}</button>)}</nav>
+      <button className="language" onClick={()=>setLocale(locale==="en" ? "ar":"en")}>{locale==="en" ? "العربية":"English"}</button>
+    </div></header>
+    <main>
+      <div className="heading"><div><h1>{view==="workspace" ? copy.title : copy[view]}</h1>{view==="workspace" && <p>{copy.intro}</p>}</div>
+      {view==="workspace" && <button disabled={busy} onClick={()=>operation(async()=>{await persist(project);setNotice(copy.saved);})}>{copy.save}</button>}
+      {view==="projects" && <button onClick={fresh} disabled={busy}>{copy.new}</button>}</div>
+      {error && <p className="error" role="alert">{error}</p>}
+      {notice && <p className="notice" role="status">{notice}</p>}
+      {view==="workspace" && <div className="workspace">
+        <section className="panel"><h2>{copy.brief}</h2>
+          <form onSubmit={generate}>
+            <label>{copy.name}<input value={project.name} maxLength={100} onChange={e=>update("name",e.target.value)} disabled={busy}/></label>
+            <label className="upload">{copy.photo}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{
+              const file=e.target.files?.[0];
+              if (!file) return;
+              e.target.value="";
+              operation(async()=>{
+                if (file.size>8_000_000 || !["image/jpeg","image/png","image/webp"].includes(file.type)) throw new Error("Choose a JPEG, PNG or WebP image up to 8 MB.");
+                const url=URL.createObjectURL(file);
+                try {setProject({...blank(),...project,id:null,photo:await roomPhoto(url),versions:[]});setIndex(0);setConcept(false);}
+                finally {URL.revokeObjectURL(url);}
+              });
+            }}/></label>
+            {project.photo && <button type="button" disabled={busy} onClick={()=>{setProject({...project,id:null,photo:null,versions:[]});setIndex(0);setConcept(false);}}>{copy.example}</button>}
+            <label>{copy.request}<textarea rows={4} required minLength={4} maxLength={1500} disabled={busy} dir="auto" value={project.brief} onChange={e=>update("brief",e.target.value)}/></label>
+            <div className="fields"><label>{copy.room}<select value={project.roomType} disabled={busy} onChange={e=>update("roomType",e.target.value)}>{roomTypes.map((v,i)=><option key={v} value={v}>{copy.rooms[i]}</option>)}</select></label>
+              <label>{copy.style}<select value={project.style} disabled={busy} onChange={e=>update("style",e.target.value)}>{styles.map((v,i)=><option key={v} value={v}>{copy.styles[i]}</option>)}</select></label></div>
+            <div className="fields"><label>{copy.budget}<input required inputMode="decimal" disabled={busy} value={project.budget} onChange={e=>update("budget",e.target.value)}/></label>
+              <label>{copy.currency}<select value={project.currency} disabled={busy} onChange={e=>update("currency",e.target.value)}>{["EGP","USD","EUR"].map(v=><option key={v}>{v}</option>)}</select></label></div>
+            <label>{copy.dimensions}<input value={project.dimensions} maxLength={120} disabled={busy} onChange={e=>update("dimensions",e.target.value)}/></label>
+            <button className="primary" type="submit" disabled={busy}>{busy ? copy.working : copy.generate}</button>
+          </form>
+        </section>
+        <div className="center">
+          <section className="panel canvas"><div className="sectionHead"><h2>{copy.canvas}</h2><div><button aria-pressed={!concept} onClick={()=>setConcept(false)}>{copy.original}</button> <button aria-pressed={concept} disabled={!version?.image} onClick={()=>setConcept(true)}>{copy.concept}</button></div></div>
+            <img src={(concept && version?.image)||project.photo||example} alt={concept ? copy.render : copy.original}/>
+            {concept && <p>{copy.renderNote}</p>}
+          </section>
+          <section className="panel"><h2>{copy.plan}</h2>
+            {version ? <><p className="provenance">{version.design.source==="local-ai" ? copy.ai : copy.guide}</p><h3 dir="auto">{version.design.title}</h3><p dir="auto">{version.design.summary}</p><ul className="palette">{version.design.palette.map((name,i)=><li key={i}>{name}</li>)}</ul><ol>{version.design.steps.map((step,i)=><li key={i} dir="auto">{step}</li>)}</ol>
+              {!version.image && <p className="muted">{version.imageStatus==="unavailable" ? copy.renderFailed:copy.renderOff}</p>}
+              <label>{copy.history}<select value={index} onChange={e=>{setIndex(Number(e.target.value));setConcept(false);}}>{project.versions.map((item,i)=><option key={i} value={i}>#{project.versions.length-i} · {new Date(item.createdAt).toLocaleString(locale)}</option>)}</select></label></> : <p>{copy.emptyPlan}</p>}
+          </section>
+        </div>
+        <aside className="panel"><h2>{copy.shortlist}</h2>
+          {!version?.items.length && <p>{copy.empty}</p>}
+          {version?.items.map((item,i)=><article className="item" key={item.id}>
+            <strong dir="auto">{item.name}{item.variant && ` · ${item.variant}`}</strong><small>{item.merchant}</small>
+            {item.image && <img src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer"/>}
+            <p>{format(item.price)}</p><a href={item.link} target="_blank" rel="noreferrer">{copy.open}</a>
+            {picker(i,copy.replace)}<button disabled={busy} onClick={()=>edit(i,null)}>{copy.remove}</button>
+          </article>)}
+          {version && <><p className="total">{copy.total}<strong>{format(subtotal(version.items))}</strong><small>{copy.budget} {format(version.budget)}</small></p>{version.items.length<6 && picker(-1,copy.add)}</>}
+        </aside>
+      </div>}
+      {view==="catalog" && <section className="panel"><h2>{copy.import}</h2>
+        <p><a download="samemly-catalog.csv" href={"data:text/csv;charset=utf-8,"+encodeURIComponent(template)}>{copy.template}</a></p>
+        <input aria-label={copy.import} type="file" accept=".csv,text/csv" disabled={busy} onChange={e=>{
+          const file=e.target.files?.[0];e.target.value="";
+          if(file) operation(async()=>{setPending([]);if(file.size>500000) throw new Error("CSV files can be up to 500 KB.");setPending(importCatalog(await file.text()));});
+        }}/>
+        {!!pending.length && <div className="importPreview"><h3>{copy.review} ({pending.length})</h3><ul>{pending.slice(0,15).map(({product})=><li key={product.id}>{product.name} · {product.merchant}</li>)}</ul>
+          <button className="primary" disabled={busy} onClick={()=>operation(async()=>{
+            const next = [...new Map([...catalog,...pending].map(entry=>[entry.product.id,entry])).values()];
+            await storage("catalog",next);setCatalog(next);setPending([]);
+          })}>{copy.apply}</button></div>}
+        {catalog.length ? <ul className="catalog">{catalog.map(({product,variants})=><li key={product.id}><strong>{product.name}</strong><p>{product.merchant} · {product.category}</p><a href={product.link} target="_blank" rel="noreferrer">{copy.open}</a>{variants.map(variant=><small key={variant.id}>{variant.name}{variant.price !== null && ` · ${format(variant.price,product.currency)}`}</small>)}</li>)}</ul> : <p>{copy.noCatalog}</p>}
+      </section>}
+      {view==="projects" && <section className="panel projects">{projects.map(saved=><button key={saved.id} onClick={()=>{setProject(saved);setIndex(0);setConcept(Boolean(saved.versions[0]?.image));setView("workspace");}}><strong>{saved.name}</strong><small>{copy.history} · {saved.versions.length}</small></button>)}</section>}
+    </main>
+  </>;
+}
