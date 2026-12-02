@@ -22,3 +22,6 @@ header{background:var(--surface);border-bottom:1px solid var(--line)}.bar,main{m
 .shop-results strong{font-size:.84rem;display:block;margin-block:.25rem}
 .shop-results button{padding:.28rem .45rem}
 @media(max-width:620px){.catalog-controls{grid-template-columns:1fr}.merchant-catalog .sectionHead{align-items:flex-start}}
+.canvas img{aspect-ratio:auto;max-height:720px;object-fit:contain}
+.release-label,.preview-status{font-size:.83rem}
+.release-label{font-weight:700;color:var(--green)}

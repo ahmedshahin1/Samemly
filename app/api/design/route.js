@@ -6,6 +6,10 @@ import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { guidedPlan } from "../../../lib/planner.js";
+import { offers } from "../../../lib/catalog.js";
+import { merchantFeed } from "../../../lib/merchant-feed.js";
+import { createRoomPreview, decodeRoom } from "../../../lib/room-preview.js";
+import sharp from "sharp";
 
 export const runtime = "nodejs";
 const entry = z.object({
@@ -16,6 +20,7 @@ const entry = z.object({
   locale: z.enum(["en","ar"]),
   photo: z.string().max(1_600_000).nullish(),
   products: z.array(z.string().max(450)).max(6).default([]),
+  selection: z.array(z.object({id:z.string().regex(/^sfd:\d{1,12}$/),variantId:z.string().regex(/^\d{1,12}$/).nullable()})).max(6).default([]),
 });
 const plan = z.object({
   title:z.string().min(3).max(120), summary:z.string().min(10).max(900),
@@ -27,7 +32,7 @@ const run = promisify(execFile);
 async function localPlan(input) {
   const url = URL.parse(process.env.SAMEMLY_LLM_URL ?? "");
   if (!url || url.protocol !== "http:" || !["127.0.0.1","localhost","[::1]"].includes(url.hostname) || url.username || url.password) return null;
-  const { photo: unused, ...brief } = input;
+  const { photo: unused, selection: unusedSelection, ...brief } = input;
   const response = await fetch(new URL("/v1/chat/completions", url), {
     method:"POST", redirect:"error", headers:{"Content-Type":"application/json", ...(process.env.SAMEMLY_LLM_KEY && { Authorization:`Bearer ${process.env.SAMEMLY_LLM_KEY}` })}, signal:AbortSignal.timeout(90_000),
     body:JSON.stringify({
@@ -46,11 +51,8 @@ async function render(input, palette) {
   const { SAMEMLY_SD_BIN: binary, SAMEMLY_SD_MODEL: model } = process.env;
   if (!binary || !model || !input.photo) return null;
   if (!isAbsolute(binary) || !isAbsolute(model)) throw new Error("Use absolute model and executable paths.");
-  const match = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(input.photo);
-  if (!match) throw new Error("Expected a PNG room photo.");
-  const bytes = Buffer.from(match[1], "base64");
-  const signature = Buffer.from([137,80,78,71,13,10,26,10]);
-  if (bytes.length < 24 || !bytes.subarray(0,8).equals(signature) || bytes.readUInt32BE(16) !== 384 || bytes.readUInt32BE(20) !== 256) throw new Error("Unexpected room image size.");
+  const bytes = await sharp(decodeRoom(input.photo),{limitInputPixels:12_000_000})
+    .rotate().resize(384,256,{fit:"contain",background:"#e9e1d3"}).png().toBuffer();
   const folder = await mkdtemp(join(tmpdir(), "samemly-"));
   try {
     const source = join(folder, "room.png");
@@ -89,14 +91,26 @@ export async function POST(request) {
   let input;
   try { input = entry.parse(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
   catch { return Response.json({error:"Check the brief and photo format."},{status:400}); }
-  const design = await localPlan(input).catch(() => null) ?? guidedPlan(input);
-  let imageStatus = "off";
-  let image = null;
-  try {
-    image = await render(input, design.palette);
-    if (image) imageStatus = "generated";
-  } catch {
-    imageStatus = "unavailable";
-  }
-  return Response.json({design, image, imageStatus}, {headers:{"Cache-Control":"no-store"}});
+  const available = merchantFeed().entries.flatMap(offers);
+  const selected = new Set();
+  const products = input.selection.flatMap(choice => {
+    const item = available.find(candidate=>candidate.id===choice.id && candidate.variantId===choice.variantId);
+    if (!item || selected.has(item.id)) return [];
+    selected.add(item.id);
+    return [item];
+  });
+  if (input.selection.length) input.products = products.map(item=>[item.name,item.variant].filter(Boolean).join(" · "));
+  const planPromise = localPlan(input).catch(() => null);
+  const preview = input.photo && products.length
+    ? await Promise.resolve().then(()=>createRoomPreview(decodeRoom(input.photo),products)).catch(()=>null)
+    : null;
+  const design = await planPromise ?? guidedPlan(input);
+  const aiImage = await render({...input,photo:preview?.image ?? input.photo},design.palette).catch(()=>null);
+  const image = preview?.image ?? aiImage;
+  const imageStatus = preview ? "product-preview" : aiImage ? "generated" : input.selection.length ? "unavailable" : "no-products";
+  return Response.json({
+    design,image,imageStatus,
+    preview:preview ? {placed:preview.placed,referenced:preview.referenced,requested:input.selection.length} : null,
+    aiImage:preview ? aiImage : null,
+  }, {headers:{"Cache-Control":"no-store"}});
 }

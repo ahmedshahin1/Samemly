@@ -5,12 +5,13 @@ import {normalizeNumbers, recommendRoom} from "../lib/shopping.js";
 import {merchantName} from "../lib/merchant.js";
 import {CatalogBrowser, MerchantAvailability, MerchantStatus, ShoppingChat} from "./merchant.jsx";
 import {storage} from "../lib/storage.js";
+import release from "../package.json";
 
 const en = {
-  workspace:"Workspace",catalog:"Catalog",projects:"Projects",title:"Room design studio",intro:"Design around the room you have and the pieces you can actually buy.",brief:"Your brief",photo:"Upload room photo",example:"Use example room",request:"What would you change?",room:"Room type",style:"Style",dimensions:"Dimensions (optional)",budget:"Furnishing budget",currency:"Currency",generate:"Generate design",working:"Designing your room…",canvas:"Room canvas",original:"Original",concept:"Concept",plan:"Design plan",history:"Version history",emptyPlan:"Your plan will appear here.",shortlist:"Product shortlist",empty:"No priced matches from the merchant for this brief and budget.",total:"Furnishing estimate",open:"View product",remove:"Remove",replace:"Replace or change variant",add:"Add product",save:"Save project",name:"Project name",new:"New project",saved:"Project saved",guide:"Guided plan",ai:"Local AI plan",render:"Generated room concept",renderNote:"Concept image. Furniture and room details are approximate.",renderOff:"Local image generation is optional. See the setup instructions to enable it.",renderFailed:"Local rendering failed. Your design plan is still available.",renderEdited:"Generate again to include your updated shortlist in the concept.", downloadConcept:"Download concept image",pending:"Generate a design to see a shortlist, or ask about products below.",browse:"Browse the catalog",egp:"The merchant catalog uses EGP. Switch to EGP to include product recommendations.",check:"Confirm prices, availability and delivery on the merchant site.",rooms:["Living room","Bedroom","Dining room","Office"],styles:["Warm minimal","Modern","Scandinavian"],
+  workspace:"Workspace",catalog:"Catalog",projects:"Projects",title:"Room design studio",intro:"Design around the room you have and the pieces you can actually buy.",brief:"Your brief",photo:"Upload room photo",example:"Use example room",request:"What would you change?",room:"Room type",style:"Style",dimensions:"Dimensions (optional)",budget:"Furnishing budget",currency:"Currency",generate:"Generate design",working:"Designing your room…",canvas:"Room canvas",original:"Original",concept:"Room preview",plan:"Design plan",history:"Version history",emptyPlan:"Your plan will appear here.",shortlist:"Product shortlist",empty:"No priced matches from the merchant for this brief and budget.",total:"Furnishing estimate",open:"View product",remove:"Remove",replace:"Replace or change variant",add:"Add product",save:"Save project",name:"Project name",new:"New project",saved:"Project saved",guide:"Guided plan",ai:"Local AI plan",render:"Room preview",renderNote:"Product-photo layout preview. Placement and scale are approximate.",renderOff:"Generate again with merchant products to make a room preview.",renderFailed:"The merchant photos could not be loaded for this preview. Generate again to retry.",renderNone:"No matched products to place. Try a coffee table or lamp within your EGP budget.",aiStudy:"Download optional AI study",release:"Catalog + room preview",renderEdited:"Generate again to include your updated shortlist in the concept.", downloadConcept:"Download concept image",pending:"Generate a design to see a shortlist, or ask about products below.",browse:"Browse the catalog",egp:"The merchant catalog uses EGP. Switch to EGP to include product recommendations.",check:"Confirm prices, availability and delivery on the merchant site.",rooms:["Living room","Bedroom","Dining room","Office"],styles:["Warm minimal","Modern","Scandinavian"],
 };
 const ar = {
-  workspace:"مساحة العمل",catalog:"الكتالوج",projects:"المشاريع",title:"استوديو تصميم الغرف",intro:"صمّم مساحتك باستخدام قطع يمكنك شراؤها.",brief:"ملخص التصميم",photo:"ارفع صورة الغرفة",example:"استخدم الغرفة النموذجية",request:"ما الذي ترغب في تغييره؟",room:"نوع الغرفة",style:"النمط",dimensions:"الأبعاد (اختياري)",budget:"ميزانية الأثاث",currency:"العملة",generate:"أنشئ التصميم",working:"جارٍ تصميم غرفتك…",canvas:"معاينة الغرفة",original:"الأصلية",concept:"التصور",plan:"خطة التصميم",history:"سجل الإصدارات",emptyPlan:"ستظهر خطة التصميم هنا.",shortlist:"المنتجات المقترحة",empty:"لا توجد منتجات مسعّرة من التاجر تطابق الملخص والميزانية.",total:"تكلفة الأثاث المقدرة",open:"عرض المنتج",remove:"إزالة",replace:"استبدال القطعة أو تغيير الخيار",add:"أضف منتجاً",save:"احفظ المشروع",name:"اسم المشروع",new:"مشروع جديد",saved:"تم حفظ المشروع",guide:"خطة إرشادية",ai:"خطة ذكاء اصطناعي محلية",render:"تصور مولد للغرفة",renderNote:"صورة تصورية بتفاصيل تقريبية.",renderOff:"يمكن تفعيل توليد الصور المحلي من إعدادات المشروع.",renderFailed:"تعذّر توليد الصورة. لا تزال الخطة متاحة.",renderEdited:"أعد التوليد لتضمين قائمة المنتجات المحدّثة في التصور.",downloadConcept:"تنزيل صورة التصور",pending:"أنشئ تصميماً للحصول على قائمة مقترحة أو اسأل عن المنتجات أدناه.",browse:"تصفّح الكتالوج",egp:"أسعار الكتالوج بالجنيه المصري. اختره لإضافة توصيات المنتجات.",check:"تحقق من السعر والتوافر والشحن على موقع التاجر.",rooms:["غرفة معيشة","غرفة نوم","غرفة طعام","مكتب"],styles:["بسيط ودافئ","حديث","اسكندنافي"],
+  workspace:"مساحة العمل",catalog:"الكتالوج",projects:"المشاريع",title:"استوديو تصميم الغرف",intro:"صمّم مساحتك باستخدام قطع يمكنك شراؤها.",brief:"ملخص التصميم",photo:"ارفع صورة الغرفة",example:"استخدم الغرفة النموذجية",request:"ما الذي ترغب في تغييره؟",room:"نوع الغرفة",style:"النمط",dimensions:"الأبعاد (اختياري)",budget:"ميزانية الأثاث",currency:"العملة",generate:"أنشئ التصميم",working:"جارٍ تصميم غرفتك…",canvas:"معاينة الغرفة",original:"الأصلية",concept:"معاينة المنتجات",plan:"خطة التصميم",history:"سجل الإصدارات",emptyPlan:"ستظهر خطة التصميم هنا.",shortlist:"المنتجات المقترحة",empty:"لا توجد منتجات مسعّرة من التاجر تطابق الملخص والميزانية.",total:"تكلفة الأثاث المقدرة",open:"عرض المنتج",remove:"إزالة",replace:"استبدال القطعة أو تغيير الخيار",add:"أضف منتجاً",save:"احفظ المشروع",name:"اسم المشروع",new:"مشروع جديد",saved:"تم حفظ المشروع",guide:"خطة إرشادية",ai:"خطة ذكاء اصطناعي محلية",render:"معاينة الغرفة",renderNote:"معاينة باستخدام صور المنتجات. المواضع والأحجام تقريبية.",renderOff:"أعد التوليد باستخدام منتجات التاجر لمعاينة الغرفة.",renderFailed:"تعذر تحميل صور المنتجات. أعد التوليد للمحاولة مرة أخرى.",renderNone:"لا توجد منتجات مطابقة لوضعها في الغرفة. جرّب طاولة قهوة أو مصباحاً ضمن ميزانيتك.",aiStudy:"تنزيل التصور الاختياري بالذكاء الاصطناعي",release:"الكتالوج ومعاينة الغرفة",renderEdited:"أعد التوليد لتضمين قائمة المنتجات المحدّثة في التصور.",downloadConcept:"تنزيل صورة التصور",pending:"أنشئ تصميماً للحصول على قائمة مقترحة أو اسأل عن المنتجات أدناه.",browse:"تصفّح الكتالوج",egp:"أسعار الكتالوج بالجنيه المصري. اختره لإضافة توصيات المنتجات.",check:"تحقق من السعر والتوافر والشحن على موقع التاجر.",rooms:["غرفة معيشة","غرفة نوم","غرفة طعام","مكتب"],styles:["بسيط ودافئ","حديث","اسكندنافي"],
 };
 const roomTypes = ["living room","bedroom","dining room","office"];
 const styles = ["warm minimal","modern","scandinavian"];
@@ -23,16 +24,16 @@ async function roomPhoto(source) {
   await image.decode();
   if (image.naturalWidth * image.naturalHeight > 24_000_000) throw new Error("Use an image under 24 megapixels.");
   const canvas = document.createElement("canvas");
-  canvas.width = 384;
-  canvas.height = 256;
   const ctx = canvas.getContext("2d");
-  const scale = Math.min(384 / image.naturalWidth, 256 / image.naturalHeight);
-  const width = image.naturalWidth * scale;
-  const height = image.naturalHeight * scale;
+  const scale = Math.min(1, 1200 / Math.max(image.naturalWidth,image.naturalHeight));
+  const width = Math.max(1,Math.round(image.naturalWidth * scale));
+  const height = Math.max(1,Math.round(image.naturalHeight * scale));
+  canvas.width = width;
+  canvas.height = height;
   ctx.fillStyle = "#e9e1d3";
-  ctx.fillRect(0,0,384,256);
-  ctx.drawImage(image,(384 - width)/2,(256 - height)/2,width,height);
-  return canvas.toDataURL("image/png");
+  ctx.fillRect(0,0,width,height);
+  ctx.drawImage(image,0,0,width,height);
+  return canvas.toDataURL("image/jpeg",.88);
 }
 
 export default function Studio() {
@@ -123,6 +124,7 @@ export default function Studio() {
         body:JSON.stringify({
           brief:project.brief,style:project.style,roomType:project.roomType,dimensions:project.dimensions,
           locale,photo:project.photo ?? await roomPhoto(example),products:items.map(item => [item.name,item.variant].filter(Boolean).join(" · ")),
+          selection:items.filter(item=>item.id.startsWith("sfd:")).map(({id,variantId})=>({id,variantId})),
         }),
       });
       const result = await response.json();
@@ -142,7 +144,7 @@ export default function Studio() {
       else if (!value) items.splice(slot,1);
       else items[slot] = value;
       if (subtotal(items)>version.budget) throw new Error("The selection exceeds the saved budget.");
-      const next = {...version,items,customSelection:true,image:null,imageStatus:version.imageStatus==="off" ? "off" : "edited",createdAt:new Date().toISOString()};
+      const next = {...version,items,customSelection:true,image:null,aiImage:null,preview:null,imageStatus:"edited",createdAt:new Date().toISOString()};
       await persist({...project,versions:[next,...project.versions]});
       setIndex(0);
       setConcept(false);
@@ -171,7 +173,7 @@ export default function Studio() {
       <button className="language" disabled={busy} onClick={()=>setLocale(locale==="en" ? "ar":"en")}>{locale==="en" ? "العربية":"English"}</button>
     </div></header>
     <main>
-      <div className="heading"><div><h1>{view==="workspace" ? copy.title : copy[view]}</h1>{view==="workspace" && <p>{copy.intro}</p>}</div>
+      <div className="heading"><div><h1>{view==="workspace" ? copy.title : copy[view]}</h1>{view==="workspace" && <><p>{copy.intro}</p><p className="release-label">{copy.release} · v{release.version}</p></>}</div>
       {view==="workspace" && <button disabled={busy} onClick={()=>operation(async()=>{await persist(project);setNotice(copy.saved);})}>{copy.save}</button>}
       {view==="projects" && <button onClick={fresh} disabled={busy}>{copy.new}</button>}</div>
       {error && <p className="error" role="alert">{error}</p>}
@@ -204,14 +206,21 @@ export default function Studio() {
         <div className="center">
           <section className="panel canvas"><div className="sectionHead"><h2>{copy.canvas}</h2><div><button aria-pressed={!concept} onClick={()=>setConcept(false)}>{copy.original}</button> <button aria-pressed={concept} disabled={!version?.image} onClick={()=>setConcept(true)}>{copy.concept}</button></div></div>
             <img src={(concept && version?.image)||project.photo||example} alt={concept ? copy.render : copy.original}/>
-            {concept && version?.image && <><p>{copy.renderNote}</p><a download="samemly-room-concept.png" href={version.image}>{copy.downloadConcept}</a></>}
+            {concept && version?.image && <>
+              <p>{version.imageStatus==="product-preview" ? copy.renderNote : locale==="ar" ? "تصور تقريبي بالذكاء الاصطناعي." : "Approximate AI study."}</p>
+              {version.preview && <p className="preview-status">{locale==="ar"
+                ? `وُضعت صور ${version.preview.placed} من أصل ${version.preview.requested} منتجات في الغرفة. صور مرجعية أسفل الغرفة: ${version.preview.referenced}.`
+                : `${version.preview.placed} of ${version.preview.requested} products placed in the room. ${version.preview.referenced} shown as reference photos below the room.`}</p>}
+              <a download={version.imageStatus==="product-preview" ? "samemly-room-preview.webp" : "samemly-room-concept.png"} href={version.image}>{copy.downloadConcept}</a>
+              {version.aiImage && <> · <a download="samemly-ai-study.png" href={version.aiImage}>{copy.aiStudy}</a></>}
+            </>}
           </section>
           <ShoppingChat locale={locale} feed={feed} budget={version?.budget ?? parsePrice(normalizeNumbers(project.budget).replace(/,/g,"")) ?? 0}
             currency={version?.currency ?? project.currency} busy={busy} canAdd={Boolean(version && version.items.length<6)}
             items={version?.items ?? []} onAdd={item=>edit(-1,item)}/>
           <section className="panel"><h2>{copy.plan}</h2>
             {version ? <><p className="provenance">{version.design.source==="local-ai" ? copy.ai : copy.guide}</p><h3 dir="auto">{version.design.title}</h3><p dir="auto">{version.design.summary}</p><ul className="palette">{version.design.palette.map((name,i)=><li key={i}>{name}</li>)}</ul><ol>{version.design.steps.map((step,i)=><li key={i} dir="auto">{step}</li>)}</ol>
-              {!version.image && <p className="muted">{version.imageStatus==="unavailable" ? copy.renderFailed : version.imageStatus==="edited" ? copy.renderEdited : copy.renderOff}</p>}
+              {!version.image && <p className="muted">{version.imageStatus==="unavailable" ? copy.renderFailed : version.imageStatus==="edited" ? copy.renderEdited : version.imageStatus==="no-products" ? copy.renderNone : copy.renderOff}</p>}
               <label>{copy.history}<select disabled={busy} value={index} onChange={e=>selectVersion(Number(e.target.value))}>{project.versions.map((item,i)=><option key={i} value={i}>#{project.versions.length-i} · {new Date(item.createdAt).toLocaleString(locale)}</option>)}</select></label></> : <p>{copy.emptyPlan}</p>}
           </section>
         </div>

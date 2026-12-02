@@ -1,6 +1,6 @@
 # Samemly
 
-Samemly is a local English and Arabic room design studio. Add a room photo, refine a brief, save design versions, and build a furnishing shortlist from Shaheen Farouk Designs. The prototype runs with a guided planner by default.
+Samemly is a local English and Arabic room design studio. Add a room photo, refine a brief, save design versions, and build a furnishing shortlist from Shaheen Farouk Designs. The app generates a product-photo room preview on the first run, using the uploaded room and selected merchant images.
 
 ## Run it on Windows
 
@@ -18,7 +18,7 @@ pnpm dev
 
 Open http://127.0.0.1:3000 in Edge or another browser on that computer. For a production build use `pnpm build` followed by `pnpm start`. Run `pnpm test` for the catalog and planner checks.
 
-The browser stores photos, imported products, and projects in IndexedDB on this origin. Use the same URL and browser profile to reopen them. Clearing browser data clears the workspace. This is a single-browser prototype.
+Look for **Catalog + room preview · v0.2.0** under the workspace heading. The Windows launcher will stop with a message if an older copy still owns port 3000. Close that old terminal and open the new launcher again. The browser stores photos, imported products, and projects in IndexedDB on this origin. Use the same URL and browser profile to reopen them. Clearing browser data clears the workspace. This is a single-browser prototype.
 
 ## Push the downloaded source to GitHub
 
@@ -41,11 +41,17 @@ The app reads the merchant's [public WooCommerce Store API](https://shaheenfarou
 
 To update the bundled snapshot for a new release, run `pnpm catalog:refresh` and review the diff before committing. Refreshes save public product names, categories, prices, availability, and links. No merchant credentials are required.
 
+## Room preview
+
+Upload a JPEG, PNG or WebP, use an EGP budget, and click **Generate design**. Samemly downloads only the matched merchant product photos, isolates them locally with the bundled U²-Net foreground model, and places the cutouts on a copy of the room. You can compare the original and preview and download the result. There is no model download step, GPU requirement, or paid API for this preview.
+
+The preview is a photo composite with approximate positions and scale. Existing room furniture stays visible. If a merchant photo cannot be isolated cleanly, it appears below the room as a reference photo. If a photo cannot be fetched, the result reports how many products actually appear. Allow access to the merchant site to retrieve current product images.
+
 ## Optional zero-cost model providers
 
-Copy `.env.example` to `.env.local` and configure any installed models. Restart Samemly after changing the file. With no models configured, Samemly labels the output as a guided plan and shows the original photo.
+Copy `.env.example` to `.env.local` and configure any installed models. Restart Samemly after changing the file. The default plan is guided. The product-photo room preview works with the bundled model independently of either optional provider.
 
 - For live planning, start [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) on port 18081 on loopback with a model such as [Qwen 2.5 Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF). Set `SAMEMLY_LLM_URL` and the optional model name and API key. The language model receives the brief and shortlisted product names.
-- For room concepts, install a compatible [stable-diffusion.cpp CPU build](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1037-5d33b1b) and a complete [SD1.5 GGUF checkpoint](https://huggingface.co/second-state/stable-diffusion-v1-5-GGUF). Review the model license. Set the executable and model paths in `.env.local`. The uploaded photo is normalized to 384 × 256 and passed to the local executable. Rendering can take several minutes. The image is a concept with approximate layout and furnishings.
+- For room concepts, install a compatible [stable-diffusion.cpp CPU build](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1037-5d33b1b) and a complete [SD1.5 GGUF checkpoint](https://huggingface.co/second-state/stable-diffusion-v1-5-GGUF). Review the model license. Set the executable and model paths in `.env.local`. The room preview is normalized to 384 × 256 and passed to the local executable when available. Rendering can take several minutes. The separate AI study may change product appearance and room details.
 
 The example room photograph is from [Unsplash](https://images.unsplash.com/photo-1616486338812-3dadae4b4ace) under the [Unsplash license](https://unsplash.com/license).
