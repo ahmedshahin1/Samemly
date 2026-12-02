@@ -1,6 +1,6 @@
 # Samemly
 
-Samemly is a local English and Arabic room design studio. Add a room photo, refine a brief, save design versions, and build a furnishing shortlist from a merchant-authorized catalog. The prototype runs with a guided planner by default.
+Samemly is a local English and Arabic room design studio. Add a room photo, refine a brief, save design versions, and build a furnishing shortlist from Shaheen Farouk Designs. The prototype runs with a guided planner by default.
 
 ## Run it on Windows
 
@@ -33,9 +33,13 @@ git push -u origin main
 
 If GitHub already has commits, fetch and reconcile them before pushing. Use your own GitHub credentials. Keep room photos, real merchant exports and local settings out of the repository.
 
-## Catalog
+## Shaheen Farouk Designs catalog
 
-Download the CSV template from Catalog. Use data from a merchant-authorized export. List each variant on a separate row and repeat the base product details. Availability values are `in_stock`, `out_of_stock`, and `unknown`. The shortlist only uses explicitly priced, in-stock options in the design currency. It starts empty.
+Open **Catalog** to browse the merchant's products. In the workspace, **Generate design** uses the furnishing budget and brief to select relevant offers. **Shop the catalog** accepts questions in English or Arabic such as “Find a coffee table under EGP 20,000” and follow-ups such as “Show me cheaper options.” Add a result to your shortlisted design when it fits the remaining budget.
+
+The app reads the merchant's [public WooCommerce Store API](https://shaheenfaroukdesigns.com/wp-json/wc/store/v1/products), with a dated catalog snapshot for first load and network outages. It refreshes on startup and rechecks after six hours when requested. Products and variant options use merchant links and listed EGP prices. A variable product only enters a budget once a priced option is available. Backorders are marked. Confirm final prices, availability, delivery and installation with the merchant. The app sends no room photos, briefs or customer details to the merchant.
+
+To update the bundled snapshot for a new release, run `pnpm catalog:refresh` and review the diff before committing. Refreshes save public product names, categories, prices, availability, and links. No merchant credentials are required.
 
 ## Optional zero-cost model providers
 
