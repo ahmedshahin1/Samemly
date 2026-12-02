@@ -2,12 +2,15 @@
 
 Samemly is a local English and Arabic room design studio. Add a room photo, refine a brief, save design versions, and build a furnishing shortlist from a merchant-authorized catalog. The prototype runs with a guided planner by default.
 
-## Run it locally
+## Run it on Windows
+
+Install [Node.js 24](https://nodejs.org/download). Extract the ZIP to your Desktop and double-click **Start Samemly.cmd** inside the Samemly folder. The launcher installs the pinned dependencies and opens your default browser. Keep the terminal window open while you use the studio. The initial install needs an internet connection.
+
+## Run it from a terminal
 
 Install Node.js 24 and pnpm 11.25.0, then run:
 
 ```sh
-git clone https://github.com/ahmedshahin1/Samemly.git
 cd Samemly
 pnpm install --frozen-lockfile
 pnpm dev
@@ -16,6 +19,19 @@ pnpm dev
 Open http://127.0.0.1:3000 in Edge or another browser on that computer. For a production build use `pnpm build` followed by `pnpm start`. Run `pnpm test` for the catalog and planner checks.
 
 The browser stores photos, imported products, and projects in IndexedDB on this origin. Use the same URL and browser profile to reopen them. Clearing browser data clears the workspace. This is a single-browser prototype.
+
+## Push the downloaded source to GitHub
+
+The release ZIP includes `Samemly.bundle` alongside the app folder. To keep the existing Git history, open a terminal in the extracted ZIP and run:
+
+```sh
+git clone Samemly.bundle Samemly-git
+cd Samemly-git
+git remote set-url origin https://github.com/ahmedshahin1/Samemly.git
+git push -u origin main
+```
+
+If GitHub already has commits, fetch and reconcile them before pushing. Use your own GitHub credentials. Keep room photos, real merchant exports and local settings out of the repository.
 
 ## Catalog
 
