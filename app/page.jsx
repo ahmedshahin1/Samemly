@@ -6,6 +6,7 @@ import {merchantName} from "../lib/merchant.js";
 import {CatalogBrowser, MerchantAvailability, MerchantStatus, ShoppingChat} from "./merchant.jsx";
 import {storage} from "../lib/storage.js";
 import release from "../package.json";
+import {RoomLayout} from "./room-layout.jsx";
 
 const en = {
   workspace:"Workspace",catalog:"Catalog",projects:"Projects",title:"Room design studio",intro:"Design around the room you have and the pieces you can actually buy.",brief:"Your brief",photo:"Upload room photo",example:"Use example room",request:"What would you change?",room:"Room type",style:"Style",dimensions:"Dimensions (optional)",budget:"Furnishing budget",currency:"Currency",generate:"Generate design",working:"Designing your room…",canvas:"Room canvas",original:"Original",concept:"Room preview",plan:"Design plan",history:"Version history",emptyPlan:"Your plan will appear here.",shortlist:"Product shortlist",empty:"No priced matches from the merchant for this brief and budget.",total:"Furnishing estimate",open:"View product",remove:"Remove",replace:"Replace or change variant",add:"Add product",save:"Save project",name:"Project name",new:"New project",saved:"Project saved",guide:"Guided plan",ai:"Local AI plan",render:"Room preview",renderNote:"Product-photo layout preview. Placement and scale are approximate.",renderOff:"Generate again with merchant products to make a room preview.",renderFailed:"The merchant photos could not be loaded for this preview. Generate again to retry.",renderNone:"No matched products to place. Try a coffee table or lamp within your EGP budget.",aiStudy:"Download optional AI study",release:"Catalog + room preview",renderEdited:"Generate again to include your updated shortlist in the concept.", downloadConcept:"Download concept image",pending:"Generate a design to see a shortlist, or ask about products below.",browse:"Browse the catalog",egp:"The merchant catalog uses EGP. Switch to EGP to include product recommendations.",check:"Confirm prices, availability and delivery on the merchant site.",rooms:["Living room","Bedroom","Dining room","Office"],styles:["Warm minimal","Modern","Scandinavian"],
@@ -36,6 +37,15 @@ async function roomPhoto(source) {
   return canvas.toDataURL("image/jpeg",.88);
 }
 
+function downloadTrace(trace) {
+  const url=URL.createObjectURL(new Blob([JSON.stringify(trace,null,2)],{type:"application/json"}));
+  const link=document.createElement("a");
+  link.href=url;
+  link.download="samemly-generation-trace.json";
+  link.click();
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 export default function Studio() {
   const [locale,setLocale] = useState("en");
   const [view,setView] = useState("workspace");
@@ -43,13 +53,18 @@ export default function Studio() {
   const [projects,setProjects] = useState([]);
   const [feed,setFeed] = useState(null);
   const [index,setIndex] = useState(0);
-  const [concept,setConcept] = useState(false);
+  const [roomMode,setRoomMode] = useState("original");
+  const [draftLayout,setDraftLayout] = useState(null);
   const [busy,setBusy] = useState(true);
   const [notice,setNotice] = useState("");
   const [error,setError] = useState("");
   const copy = locale === "ar" ? ar : en;
   const catalog = feed?.entries ?? [];
   const version = project.versions[index];
+  const editableLayout=draftLayout ?? version?.layout;
+  const renderedImage=roomMode==="ai" ? version?.aiImage : roomMode==="preview" ? version?.image : null;
+  const failedChecks=(roomMode==="ai" ? version?.aiChecks : version?.checks)?.filter(check=>check.status!=="visible") ?? [];
+  const arMode=locale==="ar";
   const update = (key,value) => setProject(current => ({...current,[key]:value}));
   const format = (value,currency = version?.currency ?? project.currency) => money(value,currency,locale);
   useEffect(() => {
@@ -98,16 +113,19 @@ export default function Studio() {
   function fresh() {
     setProject(blank());
     setIndex(0);
-    setConcept(false);
+    setRoomMode("original");
+    setDraftLayout(null);
     setView("workspace");
     setNotice("");
     setError("");
   }
+  function bestView(value) { return value?.aiImage ? "ai" : value?.image ? "preview" : "original"; }
   function selectVersion(nextIndex) {
     const savedBrief = project.versions[nextIndex]?.briefSnapshot;
     if (savedBrief) setProject(current => ({ ...current, ...savedBrief }));
     setIndex(nextIndex);
-    setConcept(Boolean(project.versions[nextIndex]?.image));
+    setRoomMode(bestView(project.versions[nextIndex]));
+    setDraftLayout(null);
   }
   async function generate(event) {
     event.preventDefault();
@@ -119,19 +137,23 @@ export default function Studio() {
       const sameBrief = Object.entries(briefSnapshot).every(([key, value]) => version?.briefSnapshot?.[key] === value);
       const customSelection = Boolean(version?.customSelection && sameBrief);
       const items = customSelection ? version.items : recommendRoom(catalog,brief,budget,currency,roomType);
+      const keepPlacement=draftLayout ?? (version?.layoutAdjusted && sameBrief ? version.layout : null);
+      const placements=keepPlacement?.layers.map(({id,variantId,x,y,width})=>({id,variantId,x,y,width})) ?? [];
       const response = await fetch("/api/design",{
         method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({
           brief:project.brief,style:project.style,roomType:project.roomType,dimensions:project.dimensions,
           locale,photo:project.photo ?? await roomPhoto(example),products:items.map(item => [item.name,item.variant].filter(Boolean).join(" · ")),
           selection:items.filter(item=>item.id.startsWith("sfd:")).map(({id,variantId})=>({id,variantId})),
+          layout:placements,
         }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      await persist({...project, versions:[{...result,items,budget,currency,briefSnapshot,customSelection,createdAt:new Date().toISOString()},...project.versions]});
+      await persist({...project, versions:[{...result,items,budget,currency,briefSnapshot,customSelection,layoutAdjusted:Boolean(placements.length),createdAt:new Date().toISOString()},...project.versions]});
       setIndex(0);
-      setConcept(Boolean(result.image));
+      setRoomMode(bestView(result));
+      setDraftLayout(null);
     });
   }
   async function edit(slot,value) {
@@ -144,10 +166,15 @@ export default function Studio() {
       else if (!value) items.splice(slot,1);
       else items[slot] = value;
       if (subtotal(items)>version.budget) throw new Error("The selection exceeds the saved budget.");
-      const next = {...version,items,customSelection:true,image:null,aiImage:null,preview:null,imageStatus:"edited",createdAt:new Date().toISOString()};
+      const currentLayout=draftLayout ?? version.layout;
+      const layout=currentLayout ? {...currentLayout,layers:currentLayout.layers.filter(layer=>
+        items.some(item=>item.id===layer.id && item.variantId===layer.variantId))} : null;
+      const next = {...version,items,layout,layoutAdjusted:Boolean(draftLayout || version.layoutAdjusted),
+        customSelection:true,image:null,aiImage:null,preview:null,checks:[],aiChecks:[],aiStatus:null,trace:null,imageStatus:"edited",createdAt:new Date().toISOString()};
       await persist({...project,versions:[next,...project.versions]});
       setIndex(0);
-      setConcept(false);
+      setRoomMode("original");
+    setDraftLayout(null);
     });
   }
   const optionsFor = slot => {
@@ -189,11 +216,11 @@ export default function Studio() {
               operation(async()=>{
                 if (file.size>8_000_000 || !["image/jpeg","image/png","image/webp"].includes(file.type)) throw new Error("Choose a JPEG, PNG or WebP image up to 8 MB.");
                 const url=URL.createObjectURL(file);
-                try {setProject({...blank(),...project,id:null,photo:await roomPhoto(url),versions:[]});setIndex(0);setConcept(false);}
+                try {setProject({...blank(),...project,id:null,photo:await roomPhoto(url),versions:[]});setIndex(0);setRoomMode("original");setDraftLayout(null);}
                 finally {URL.revokeObjectURL(url);}
               });
             }}/></label>
-            {project.photo && <button type="button" disabled={busy} onClick={()=>{setProject({...project,id:null,photo:null,versions:[]});setIndex(0);setConcept(false);}}>{copy.example}</button>}
+            {project.photo && <button type="button" disabled={busy} onClick={()=>{setProject({...project,id:null,photo:null,versions:[]});setIndex(0);setRoomMode("original");setDraftLayout(null);}}>{copy.example}</button>}
             <label>{copy.request}<textarea rows={4} required minLength={4} maxLength={1500} disabled={busy} dir="auto" value={project.brief} onChange={e=>update("brief",e.target.value)}/></label>
             <div className="fields"><label>{copy.room}<select value={project.roomType} disabled={busy} onChange={e=>update("roomType",e.target.value)}>{roomTypes.map((v,i)=><option key={v} value={v}>{copy.rooms[i]}</option>)}</select></label>
               <label>{copy.style}<select value={project.style} disabled={busy} onChange={e=>update("style",e.target.value)}>{styles.map((v,i)=><option key={v} value={v}>{copy.styles[i]}</option>)}</select></label></div>
@@ -204,16 +231,33 @@ export default function Studio() {
           </form>
         </section>
         <div className="center">
-          <section className="panel canvas"><div className="sectionHead"><h2>{copy.canvas}</h2><div><button aria-pressed={!concept} onClick={()=>setConcept(false)}>{copy.original}</button> <button aria-pressed={concept} disabled={!version?.image} onClick={()=>setConcept(true)}>{copy.concept}</button></div></div>
-            <img src={(concept && version?.image)||project.photo||example} alt={concept ? copy.render : copy.original}/>
-            {concept && version?.image && <>
-              <p>{version.imageStatus==="product-preview" ? copy.renderNote : locale==="ar" ? "تصور تقريبي بالذكاء الاصطناعي." : "Approximate AI study."}</p>
-              {version.preview && <p className="preview-status">{locale==="ar"
-                ? `وُضعت صور ${version.preview.placed} من أصل ${version.preview.requested} منتجات في الغرفة. صور مرجعية أسفل الغرفة: ${version.preview.referenced}.`
-                : `${version.preview.placed} of ${version.preview.requested} products placed in the room. ${version.preview.referenced} shown as reference photos below the room.`}</p>}
-              <a download={version.imageStatus==="product-preview" ? "samemly-room-preview.webp" : "samemly-room-concept.png"} href={version.image}>{copy.downloadConcept}</a>
-              {version.aiImage && <> · <a download="samemly-ai-study.png" href={version.aiImage}>{copy.aiStudy}</a></>}
+          <section className="panel canvas">
+            <div className="sectionHead"><h2>{copy.canvas}</h2><div className="room-modes">
+              <button aria-pressed={roomMode==="original"} onClick={()=>setRoomMode("original")}>{copy.original}</button>
+              <button aria-pressed={roomMode==="preview"} disabled={!version?.image} onClick={()=>setRoomMode("preview")}>{copy.concept}</button>
+              <button aria-pressed={roomMode==="layout"} disabled={!editableLayout?.layers.length} onClick={()=>setRoomMode("layout")}>{arMode?"تعديل المواضع":"Edit layout"}</button>
+              <button aria-pressed={roomMode==="ai"} disabled={!version?.aiImage} onClick={()=>setRoomMode("ai")}>{arMode?"التصور الواقعي":"Photoreal render"}</button>
+            </div></div>
+            {roomMode==="layout" && editableLayout?.layers.length
+              ? <RoomLayout layout={editableLayout} room={project.photo||example} locale={locale} disabled={busy} onChange={setDraftLayout}/>
+              : <img className="room-image" src={renderedImage||project.photo||example} alt={renderedImage ? copy.render : copy.original}/>}
+            {roomMode==="preview" && version?.preview && <>
+              <p>{copy.renderNote}</p>
+              <p className="preview-status">{arMode
+                ? `صور ${version.preview.placed} من أصل ${version.preview.requested} منتجات ظاهرة في الغرفة.`
+                : `${version.preview.placed} of ${version.preview.requested} products are visible in the room layout.`}</p>
             </>}
+            {roomMode==="ai" && <p>{version.aiStatus==="checked" && !failedChecks.length
+              ? (arMode?"أكد الفحص البصري وجود المنتجات المختارة.":"The automated visual check found every shortlisted product.")
+              : (arMode?"راجع المنتجات غير المؤكدة أدناه.":"Review the products the visual check could not confirm below.")}</p>}
+            {renderedImage && <a download={roomMode==="ai" ? "samemly-photoreal.webp" : "samemly-room-preview.webp"} href={renderedImage}>{copy.downloadConcept}</a>}
+            {failedChecks.length>0 && <div className="render-warnings" role="status">
+              <strong>{arMode?"منتجات لم تُؤكد في الصورة":"Products not confirmed in this image"}</strong>
+              <ul>{failedChecks.map(check=><li key={check.key}>{check.name}{!arMode && ` · ${check.reason?.replaceAll("-"," ") ?? check.status}`}</li>)}</ul>
+            </div>}
+            {version?.aiStatus==="unavailable" && <p role="status">{arMode?"تعذر إنشاء التصور الواقعي. المعاينة المحلية متاحة.":"Photoreal editing failed. The verified product layout is still available."}</p>}
+            {version?.aiStatus==="not-configured" && <p className="preview-status">{arMode?"التصور الواقعي يحتاج إلى تهيئة حساب Workers AI المجاني.":"Photoreal editing needs a configured Workers Free account. The product layout runs locally."}</p>}
+            {version?.trace && <button type="button" className="trace-button" onClick={()=>downloadTrace(version.trace)}>{arMode?"تنزيل سجل التوليد":"Download generation trace"}</button>}
           </section>
           <ShoppingChat locale={locale} feed={feed} budget={version?.budget ?? parsePrice(normalizeNumbers(project.budget).replace(/,/g,"")) ?? 0}
             currency={version?.currency ?? project.currency} busy={busy} canAdd={Boolean(version && version.items.length<6)}
@@ -242,7 +286,7 @@ export default function Studio() {
         </aside>
       </div>}
       {view==="catalog" && <CatalogBrowser locale={locale} feed={feed}/>}
-      {view==="projects" && <section className="panel projects">{projects.map(saved=><button key={saved.id} disabled={busy} onClick={()=>{setProject(saved);setIndex(0);setConcept(Boolean(saved.versions[0]?.image));setView("workspace");}}><strong>{saved.name}</strong><small>{copy.history} · {saved.versions.length}</small></button>)}</section>}
+      {view==="projects" && <section className="panel projects">{projects.map(saved=><button key={saved.id} disabled={busy} onClick={()=>{setProject(saved);setIndex(0);setRoomMode(bestView(saved.versions[0]));setDraftLayout(null);setView("workspace");}}><strong>{saved.name}</strong><small>{copy.history} · {saved.versions.length}</small></button>)}</section>}
     </main>
   </>;
 }

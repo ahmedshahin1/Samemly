@@ -18,7 +18,7 @@ pnpm dev
 
 Open http://127.0.0.1:3000 in Edge or another browser on that computer. For a production build use `pnpm build` followed by `pnpm start`. Run `pnpm test` for the catalog and planner checks.
 
-Look for **Catalog + room preview · v0.2.0** under the workspace heading. The Windows launcher will stop with a message if an older copy still owns port 3000. Close that old terminal and open the new launcher again. The browser stores photos, imported products, and projects in IndexedDB on this origin. Use the same URL and browser profile to reopen them. Clearing browser data clears the workspace. This is a single-browser prototype.
+Look for **Catalog + room preview · v0.3.0** under the workspace heading. The Windows launcher will stop with a message if an older copy still owns port 3000. Close that old terminal and open the new launcher again. The browser stores photos, imported products, and projects in IndexedDB on this origin. Use the same URL and browser profile to reopen them. Clearing browser data clears the workspace. This is a single-browser prototype.
 
 ## Push the downloaded source to GitHub
 
@@ -45,13 +45,16 @@ To update the bundled snapshot for a new release, run `pnpm catalog:refresh` and
 
 Upload a JPEG, PNG or WebP, use an EGP budget, and click **Generate design**. Samemly downloads only the matched merchant product photos, isolates them locally with the bundled U²-Net foreground model, and places the cutouts on a copy of the room. You can compare the original and preview and download the result. There is no model download step, GPU requirement, or paid API for this preview.
 
-The preview is a photo composite with approximate positions and scale. Existing room furniture stays visible. If a merchant photo cannot be isolated cleanly, it appears below the room as a reference photo. If a photo cannot be fetched, the result reports how many products actually appear. Allow access to the merchant site to retrieve current product images.
+The local layout is a photo composite with approximate positions and scale. Existing room furniture stays visible. Use **Edit layout** to drag or resize the cutouts. Select **Generate design** again to apply changes and save a new version. Check the coverage warnings and download the generation trace to see the actual inputs and placement checks. If a merchant photo cannot be isolated cleanly, it appears below the room as a reference photo. If a photo cannot be fetched, the result reports how many products actually appear. Allow access to the merchant site to retrieve current product images.
 
-## Optional zero-cost model providers
+## Optional photoreal editing
 
-Copy `.env.example` to `.env.local` and configure any installed models. Restart Samemly after changing the file. The default plan is guided. The product-photo room preview works with the bundled model independently of either optional provider.
+The app supports Cloudflare Workers AI with FLUX.2 Klein 4B and a Gemma vision check. This mode requires a Workers Free account and a Workers AI token. Keep the account on Workers Free. The app never auto-upgrades or uses paid API credentials. On the Free plan the provider rejects requests above its daily limit.
 
-- For live planning, start [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) on port 18081 on loopback with a model such as [Qwen 2.5 Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF). Set `SAMEMLY_LLM_URL` and the optional model name and API key. The language model receives the brief and shortlisted product names.
-- For room concepts, install a compatible [stable-diffusion.cpp CPU build](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1037-5d33b1b) and a complete [SD1.5 GGUF checkpoint](https://huggingface.co/second-state/stable-diffusion-v1-5-GGUF). Review the model license. Set the executable and model paths in `.env.local`. The room preview is normalized to 384 × 256 and passed to the local executable when available. Rendering can take several minutes. The separate AI study may change product appearance and room details.
+Copy `.env.example` to `.env.local`, enter your account ID and access token under `SAMEMLY_CF_ACCOUNT_ID` and `SAMEMLY_CF_TOKEN`, then set `SAMEMLY_CF_FREE_PLAN=confirmed` after checking your plan and opting in to sending the room and product reference images to Workers AI. Restart Samemly. The credentials and room images are excluded from the downloadable generation trace. [Cloudflare free allocation](https://developers.cloudflare.com/workers-ai/platform/pricing/) · [Image editing API](https://developers.cloudflare.com/changelog/post/2026-01-15-flux-2-klein-4b-workers-ai/)
 
-The example room photograph is from [Unsplash](https://images.unsplash.com/photo-1616486338812-3dadae4b4ace) under the [Unsplash license](https://unsplash.com/license).
+The image editor receives the room as the first image followed by up to three product photographs per call. Large selections are rendered in passes. The app checks the final candidate against every product photograph, retries missing or unconfirmed references once, and reports each product it still cannot confirm. The exact product photos remain available in the local layout. A visual check is approximate, and a photoreal result can still distort products.
+
+For optional local text planning, start a [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) server on loopback and use the `SAMEMLY_LLM_*` values. The default plan is guided.
+
+The empty example room photograph is by Alex Tyson. [Unsplash photo](https://unsplash.com/photos/a-white-room-with-a-window-and-wooden-floors-8PHH2yBbG7E) · [Unsplash license](https://unsplash.com/license)

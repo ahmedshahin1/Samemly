@@ -21,3 +21,12 @@ test("does not claim a generated preview when there are no usable merchant photo
   assert.equal(await createRoomPreview(room,[{image:"https://example.com/room.jpg"}]),null);
   assert.throws(()=>decodeRoom("data:image/svg+xml;base64,AAAA"),/room image/);
 });
+
+test("checks final occlusion instead of counting layers that were only created",async()=>{
+  const {layerVisibility}=await import("../lib/room-preview.js");
+  const layer=(key,left)=>({key,left,top:0,width:4,height:4,alpha:Buffer.alloc(16,255)});
+  const composite=layerVisibility([layer("covered",0),layer("front",0),layer("off-canvas",8)],8,8);
+  assert.equal(composite.get("covered").visible,0);
+  assert.equal(composite.get("front").visible,16);
+  assert.equal(composite.get("off-canvas").visible,0);
+});
